@@ -12,6 +12,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,6 +20,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -30,8 +33,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -43,19 +49,63 @@ import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class BankPreset(
+    val id: String,
+    val shortName: String,
+    val defaultTitle: String,
+    val gradient: List<Color>,
+    val accentColor: Color
+)
+
+val BankPresets = listOf(
+    BankPreset(
+        id = "sber",
+        shortName = "Сбер",
+        defaultTitle = "СберКарта",
+        gradient = listOf(Color(0xFF43B02A), Color(0xFF1E9E49), Color(0xFF0F7A3A)),
+        accentColor = Color(0xFF7BE858)
+    ),
+    BankPreset(
+        id = "tbank",
+        shortName = "Т-Банк",
+        defaultTitle = "Black",
+        gradient = listOf(Color(0xFF19191B), Color(0xFF2C2C30), Color(0xFF141416)),
+        accentColor = Color(0xFFFFDD2D)
+    ),
+    BankPreset(
+        id = "alfa",
+        shortName = "Альфа",
+        defaultTitle = "Альфа-Карта",
+        gradient = listOf(Color(0xFFEF3124), Color(0xFFC81E14), Color(0xFF8C0D07)),
+        accentColor = Color(0xFFFFFFFF)
+    ),
+    BankPreset(
+        id = "vtb",
+        shortName = "ВТБ",
+        defaultTitle = "Карта для жизни",
+        gradient = listOf(Color(0xFF0A2896), Color(0xFF0052CC), Color(0xFF0077FF)),
+        accentColor = Color(0xFF5AC8FA)
+    ),
+    BankPreset(
+        id = "ozon",
+        shortName = "Ozon",
+        defaultTitle = "Ozon Карта",
+        gradient = listOf(Color(0xFF005BFF), Color(0xFF003EC9), Color(0xFF1A1F71)),
+        accentColor = Color(0xFF38EF7D)
+    ),
+    BankPreset(
+        id = "yandex",
+        shortName = "Яндекс",
+        defaultTitle = "Карта Пэй",
+        gradient = listOf(Color(0xFF251A38), Color(0xFF472566), Color(0xFF7B2CBF)),
+        accentColor = Color(0xFFFFCC00)
+    )
+)
+
 data class WalletCard(
     val title: String,
     val last4: String,
-    val colorIndex: Int
-)
-
-val CardGradients = listOf(
-    listOf(Color(0xFF141E30), Color(0xFF243B55)),
-    listOf(Color(0xFF0F2027), Color(0xFF203A43), Color(0xFF2C5364)),
-    listOf(Color(0xFF1D4350), Color(0xFFA43931)),
-    listOf(Color(0xFF11998E), Color(0xFF38EF7D)),
-    listOf(Color(0xFF232526), Color(0xFF414345)),
-    listOf(Color(0xFF373B44), Color(0xFF4286f4))
+    val bankIndex: Int
 )
 
 class MainActivity : ComponentActivity() {
@@ -125,13 +175,14 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
         }
     }
 
+    // Физика вылета как в Samsung Wallet (с лёгким поворотом и масштабом)
     val slideProgress by animateFloatAsState(
         targetValue = if (isVisible) 1f else 0f,
         animationSpec = spring(
-            dampingRatio = 0.8f,
-            stiffness = Spring.StiffnessMediumLow
+            dampingRatio = 0.82f,
+            stiffness = 380f
         ),
-        label = "wallet_slide"
+        label = "samsung_wallet_fly"
     )
 
     val infiniteTransition = rememberInfiniteTransition(label = "nfc_pulse")
@@ -166,8 +217,13 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
-                    translationY = (1f - slideProgress) * 900f
-                    alpha = slideProgress
+                    val inv = 1f - slideProgress
+                    translationY = inv * 620f
+                    translationX = -inv * 70f
+                    rotationZ = -inv * 13f
+                    scaleX = 0.84f + 0.16f * slideProgress
+                    scaleY = 0.84f + 0.16f * slideProgress
+                    alpha = slideProgress.coerceIn(0f, 1f)
                 }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -302,68 +358,174 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
 
 @Composable
 fun BankCardView(card: WalletCard, onEditClick: () -> Unit) {
-    val colors = CardGradients[card.colorIndex % CardGradients.size]
+    val preset = BankPresets[card.bankIndex % BankPresets.size]
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .shadow(18.dp, RoundedCornerShape(22.dp))
             .clip(RoundedCornerShape(22.dp))
-            .background(Brush.linearGradient(colors))
+            .background(Brush.linearGradient(preset.gradient))
             .clickable { onEditClick() }
-            .padding(24.dp)
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween
+        if (preset.id == "sber") {
+            // Фирменный дизайн Сбера как в Мир Pay (водяной знак СБЕР + капсула номера)
+            SberCardDesign(card)
+        } else {
+            // Фирменный дизайн остальных банков (Т-Банк, Альфа, ВТБ, Ozon, Яндекс)
+            StandardBankCardDesign(card, preset)
+        }
+    }
+}
+
+@Composable
+fun SberCardDesign(card: WalletCard) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Полупрозрачная галочка Сбера и крупная надпись СБЕР на фоне
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 16.dp, top = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Canvas(modifier = Modifier.size(56.dp)) {
+                val stroke = 7.dp.toPx()
+                drawArc(
+                    color = Color.White.copy(alpha = 0.22f),
+                    startAngle = -35f,
+                    sweepAngle = 310f,
+                    useCenter = false,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                )
+                drawLine(
+                    color = Color.White.copy(alpha = 0.28f),
+                    start = Offset(size.width * 0.28f, size.height * 0.50f),
+                    end = Offset(size.width * 0.48f, size.height * 0.68f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = Color.White.copy(alpha = 0.28f),
+                    start = Offset(size.width * 0.48f, size.height * 0.68f),
+                    end = Offset(size.width * 0.85f, size.height * 0.26f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "СБЕР",
+                color = Color.White.copy(alpha = 0.24f),
+                fontSize = 46.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 2.sp
+            )
+        }
+
+        // Тёмная капсула с последними 4 цифрами слева внизу
+        Surface(
+            color = Color(0xFF14331C).copy(alpha = 0.78f),
+            shape = CircleShape,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 20.dp, bottom = 20.dp)
+        ) {
+            Text(
+                text = "••${card.last4}",
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+            )
+        }
+
+        // Крупный белый логотип МИР справа внизу
+        Text(
+            text = "МИР",
+            color = Color.White,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 1.sp,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 22.dp, bottom = 18.dp)
+        )
+    }
+}
+
+@Composable
+fun StandardBankCardDesign(card: WalletCard, preset: BankPreset) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    color = preset.accentColor,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = preset.shortName.take(1),
+                            color = if (preset.id == "tbank" || preset.id == "yandex") Color.Black else Color(0xFF111111),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = card.title,
                     color = Color.White,
-                    fontSize = 20.sp,
+                    fontSize = 19.sp,
                     fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "MIR",
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 1.5.sp
                 )
             }
 
-            Box(
-                modifier = Modifier
-                    .width(44.dp)
-                    .height(32.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xFFFFD700).copy(alpha = 0.75f))
+            Text(
+                text = preset.shortName.uppercase(),
+                color = preset.accentColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 1.sp
             )
+        }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
-            ) {
-                Text(
-                    text = "••••  ••••  ••••  ${card.last4}",
-                    color = Color.White,
-                    fontSize = 18.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = "NFC",
-                    color = Color.White.copy(alpha = 0.75f),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+        Box(
+            modifier = Modifier
+                .width(44.dp)
+                .height(32.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0xFFE5C158).copy(alpha = 0.85f))
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Text(
+                text = "••••  ••••  ••••  ${card.last4}",
+                color = Color.White,
+                fontSize = 18.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = "МИР",
+                color = Color.White.copy(alpha = 0.9f),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Black
+            )
         }
     }
 }
@@ -377,9 +539,9 @@ fun CardEditorDialog(
     onSave: (WalletCard) -> Unit,
     onDelete: () -> Unit
 ) {
-    var title by remember { mutableStateOf(initialCard?.title ?: "") }
+    var selectedBank by remember { mutableIntStateOf(initialCard?.bankIndex ?: 0) }
+    var title by remember { mutableStateOf(initialCard?.title ?: BankPresets[0].defaultTitle) }
     var last4 by remember { mutableStateOf(initialCard?.last4 ?: "") }
-    var selectedColor by remember { mutableIntStateOf(initialCard?.colorIndex ?: 0) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -387,10 +549,51 @@ fun CardEditorDialog(
         title = { Text(dialogTitle, color = Color.White) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Выберите банк:", color = Color.LightGray, fontSize = 12.sp)
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(BankPresets) { index, bank ->
+                        val isSelected = selectedBank == index
+                        Surface(
+                            color = if (isSelected) Color(0xFF2C2C2E) else Color(0xFF141416),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .border(
+                                    width = if (isSelected) 2.dp else 1.dp,
+                                    color = if (isSelected) bank.accentColor else Color(0xFF333336),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .clickable {
+                                    selectedBank = index
+                                    title = bank.defaultTitle
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(Brush.linearGradient(bank.gradient))
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = bank.shortName,
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        }
+                    }
+                }
+
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Название (напр. Сбер / Т-Банк)", color = Color.LightGray) },
+                    label = { Text("Название карты", color = Color.LightGray) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.White,
@@ -407,22 +610,6 @@ fun CardEditorDialog(
                         unfocusedTextColor = Color.White
                     )
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CardGradients.forEachIndexed { index, grad ->
-                        val isSelected = selectedColor == index
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(Brush.linearGradient(grad))
-                                .then(
-                                    if (isSelected) Modifier.border(2.dp, Color.White, CircleShape)
-                                    else Modifier
-                                )
-                                .clickable { selectedColor = index }
-                        )
-                    }
-                }
             }
         },
         confirmButton = {
@@ -434,7 +621,7 @@ fun CardEditorDialog(
                 }
                 TextButton(onClick = {
                     if (title.isNotBlank() && last4.length == 4) {
-                        onSave(WalletCard(title.trim(), last4, selectedColor))
+                        onSave(WalletCard(title.trim(), last4, selectedBank))
                     }
                 }) {
                     Text("Сохранить", color = Color(0xFF38EF7D))
@@ -455,7 +642,7 @@ fun saveCards(context: Context, cards: List<WalletCard>) {
         val obj = JSONObject().apply {
             put("title", it.title)
             put("last4", it.last4)
-            put("color", it.colorIndex)
+            put("bank", it.bankIndex)
         }
         array.put(obj)
     }
@@ -467,7 +654,7 @@ fun loadCards(context: Context): List<WalletCard> {
     val raw = context.getSharedPreferences("wallet_prefs", Context.MODE_PRIVATE)
         .getString("cards", null)
     if (raw == null) {
-        return listOf(WalletCard("Основная Мир", "4821", 3))
+        return listOf(WalletCard("СберКарта", "1246", 0))
     }
     val array = JSONArray(raw)
     return List(array.length()) { i ->
@@ -475,7 +662,7 @@ fun loadCards(context: Context): List<WalletCard> {
         WalletCard(
             title = obj.getString("title"),
             last4 = obj.getString("last4"),
-            colorIndex = obj.getInt("color")
+            bankIndex = obj.optInt("bank", obj.optInt("color", 0))
         )
     }
 }
