@@ -40,12 +40,15 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -62,7 +65,7 @@ val BankPresets = listOf(
         id = "sber",
         shortName = "Сбер",
         defaultTitle = "СберКарта",
-        gradient = listOf(Color(0xFF43B02A), Color(0xFF1E9E49), Color(0xFF0F7A3A)),
+        gradient = listOf(Color(0xFF47C83E), Color(0xFF21A038), Color(0xFF148A3B)),
         accentColor = Color(0xFF7BE858)
     ),
     BankPreset(
@@ -159,30 +162,40 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun WalletOverlayScreen(onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var cards by remember { mutableStateOf(loadCards(context)) }
     var showAddDialog by remember { mutableStateOf(false) }
     var editingIndex by remember { mutableStateOf<Int?>(null) }
 
-    var isVisible by remember { mutableStateOf(false) }
+    val screenHeightPx = with(LocalDensity.current) {
+        LocalConfiguration.current.screenHeightDp.dp.toPx()
+    }
+
+    val slideAnim = remember { Animatable(0f) }
+
+    fun closeWithAnimation() {
+        scope.launch {
+            slideAnim.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
+            )
+            onDismiss()
+        }
+    }
+
     LaunchedEffect(Unit) {
-        isVisible = true
+        slideAnim.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 360, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
+        )
     }
 
     LaunchedEffect(showAddDialog, editingIndex) {
         if (!showAddDialog && editingIndex == null) {
             delay(25000)
-            onDismiss()
+            closeWithAnimation()
         }
     }
-
-    val slideProgress by animateFloatAsState(
-        targetValue = if (isVisible) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = 0.82f,
-            stiffness = 380f
-        ),
-        label = "samsung_wallet_fly"
-    )
 
     val infiniteTransition = rememberInfiniteTransition(label = "nfc_pulse")
     val pulseScale by infiniteTransition.animateFloat(
@@ -204,39 +217,33 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
-            ) { onDismiss() }
+            ) { closeWithAnimation() }
             .pointerInput(Unit) {
                 detectVerticalDragGestures { _, dragAmount ->
-                    if (dragAmount > 35f) onDismiss()
+                    if (dragAmount > 30f) closeWithAnimation()
                 }
             },
         contentAlignment = Alignment.BottomCenter
     ) {
-        // Карта поднята выше (на уровень Samsung Wallet), лишние кнопки снизу убраны
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
-                    val inv = 1f - slideProgress
-                    translationY = inv * 780f
-                    translationX = -inv * 75f
-                    rotationZ = -inv * 13f
-                    scaleX = 0.84f + 0.16f * slideProgress
-                    scaleY = 0.84f + 0.16f * slideProgress
-                    alpha = slideProgress.coerceIn(0f, 1f)
+                    translationY = (1f - slideAnim.value) * (screenHeightPx * 0.85f)
+                    alpha = (slideAnim.value * 1.4f).coerceIn(0f, 1f)
                 }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) {}
-                .padding(bottom = 260.dp, top = 24.dp),
+                .padding(bottom = 380.dp, top = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Surface(
                 color = Color(0xFF1C1C1E).copy(alpha = 0.92f),
                 shape = CircleShape,
                 shadowElevation = 8.dp,
-                modifier = Modifier.padding(bottom = 18.dp)
+                modifier = Modifier.padding(bottom = 16.dp)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
@@ -269,11 +276,9 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
 
             HorizontalPager(
                 state = pagerState,
-                contentPadding = PaddingValues(horizontal = 28.dp),
+                contentPadding = PaddingValues(horizontal = 24.dp),
                 pageSpacing = 16.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(215.dp)
+                modifier = Modifier.fillMaxWidth()
             ) { page ->
                 if (page < cards.size) {
                     BankCardView(
@@ -338,9 +343,10 @@ fun BankCardView(card: WalletCard, onEditClick: () -> Unit) {
 
     Box(
         modifier = Modifier
-            .fillMaxSize()
-            .shadow(18.dp, RoundedCornerShape(22.dp))
-            .clip(RoundedCornerShape(22.dp))
+            .fillMaxWidth()
+            .aspectRatio(1.586f)
+            .shadow(20.dp, RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(Brush.linearGradient(preset.gradient))
             .clickable { onEditClick() }
     ) {
@@ -355,48 +361,65 @@ fun BankCardView(card: WalletCard, onEditClick: () -> Unit) {
 @Composable
 fun SberCardDesign(card: WalletCard) {
     Box(modifier = Modifier.fillMaxSize()) {
-        Row(
+        Box(
             modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 16.dp, top = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFFB8F568).copy(alpha = 0.42f),
+                            Color.Transparent
+                        ),
+                        center = Offset(780f, 60f),
+                        radius = 520f
+                    )
+                )
+        )
+
+        Canvas(
+            modifier = Modifier
+                .size(116.dp)
+                .offset(x = 6.dp, y = (-16).dp)
         ) {
-            Canvas(modifier = Modifier.size(56.dp)) {
-                val stroke = 7.dp.toPx()
-                drawArc(
-                    color = Color.White.copy(alpha = 0.22f),
-                    startAngle = -35f,
-                    sweepAngle = 310f,
-                    useCenter = false,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round)
-                )
-                drawLine(
-                    color = Color.White.copy(alpha = 0.28f),
-                    start = Offset(size.width * 0.28f, size.height * 0.50f),
-                    end = Offset(size.width * 0.48f, size.height * 0.68f),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round
-                )
-                drawLine(
-                    color = Color.White.copy(alpha = 0.28f),
-                    start = Offset(size.width * 0.48f, size.height * 0.68f),
-                    end = Offset(size.width * 0.85f, size.height * 0.26f),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "СБЕР",
-                color = Color.White.copy(alpha = 0.24f),
-                fontSize = 46.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 2.sp
+            val stroke = 14.dp.toPx()
+            drawArc(
+                color = Color(0xFF136828).copy(alpha = 0.34f),
+                startAngle = -32f,
+                sweepAngle = 304f,
+                useCenter = false,
+                style = Stroke(width = stroke, cap = StrokeCap.Round)
+            )
+            drawLine(
+                color = Color(0xFF136828).copy(alpha = 0.36f),
+                start = Offset(size.width * 0.27f, size.height * 0.50f),
+                end = Offset(size.width * 0.48f, size.height * 0.69f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = Color(0xFF136828).copy(alpha = 0.36f),
+                start = Offset(size.width * 0.48f, size.height * 0.69f),
+                end = Offset(size.width * 0.88f, size.height * 0.25f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round
             )
         }
 
+        Text(
+            text = "СБЕР",
+            color = Color.White.copy(alpha = 0.22f),
+            fontSize = 86.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 1.sp,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 132.dp, top = 6.dp)
+        )
+
         Surface(
-            color = Color(0xFF14331C).copy(alpha = 0.78f),
+            color = Color(0xFF183620).copy(alpha = 0.85f),
             shape = CircleShape,
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -405,22 +428,22 @@ fun SberCardDesign(card: WalletCard) {
             Text(
                 text = "••${card.last4}",
                 color = Color.White,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
             )
         }
 
         Text(
             text = "МИР",
             color = Color.White,
-            fontSize = 24.sp,
+            fontSize = 32.sp,
             fontWeight = FontWeight.Black,
             letterSpacing = 1.sp,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 22.dp, bottom = 18.dp)
+                .padding(end = 22.dp, bottom = 16.dp)
         )
     }
 }
