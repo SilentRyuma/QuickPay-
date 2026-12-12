@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -49,28 +50,47 @@ data class WalletCard(
 )
 
 val CardGradients = listOf(
-    listOf(Color(0xFF141E30), Color(0xFF243B55)), // Темно-синий
-    listOf(Color(0xFF0F2027), Color(0xFF203A43), Color(0xFF2C5364)), // Графит
-    listOf(Color(0xFF1D4350), Color(0xFFA43931)), // Бордово-стальной
-    listOf(Color(0xFF11998E), Color(0xFF38EF7D)), // Изумрудный (Мир)
-    listOf(Color(0xFF232526), Color(0xFF414345)), // Черный карбон
-    listOf(Color(0xFF373B44), Color(0xFF4286f4))  // Синий One UI
+    listOf(Color(0xFF141E30), Color(0xFF243B55)),
+    listOf(Color(0xFF0F2027), Color(0xFF203A43), Color(0xFF2C5364)),
+    listOf(Color(0xFF1D4350), Color(0xFFA43931)),
+    listOf(Color(0xFF11998E), Color(0xFF38EF7D)),
+    listOf(Color(0xFF232526), Color(0xFF414345)),
+    listOf(Color(0xFF373B44), Color(0xFF4286f4))
 )
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        disableWindowTransition()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
         )
         super.onCreate(savedInstanceState)
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+
         triggerHaptic()
 
         setContent {
             WalletOverlayScreen(
-                onDismiss = { finishAndRemoveTask() }
+                onDismiss = {
+                    finishAndRemoveTask()
+                    disableWindowTransition()
+                }
             )
+        }
+    }
+
+    private fun disableWindowTransition() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
         }
     }
 
@@ -98,7 +118,6 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
         isVisible = true
     }
 
-    // Автоматическое закрытие через 25 секунд, если диалоги не открыты
     LaunchedEffect(showAddDialog, editingIndex) {
         if (!showAddDialog && editingIndex == null) {
             delay(25000)
@@ -109,7 +128,7 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
     val slideProgress by animateFloatAsState(
         targetValue = if (isVisible) 1f else 0f,
         animationSpec = spring(
-            dampingRatio = 0.78f,
+            dampingRatio = 0.8f,
             stiffness = Spring.StiffnessMediumLow
         ),
         label = "wallet_slide"
@@ -128,7 +147,6 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
 
     val pagerState = rememberPagerState(pageCount = { cards.size })
 
-    // Полностью прозрачный фон без затемнения экрана
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -155,15 +173,14 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) {}
-                .padding(bottom = 48.dp, top = 24.dp),
+                .padding(bottom = 115.dp, top = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Плашка индикатора NFC
             Surface(
                 color = Color(0xFF1C1C1E).copy(alpha = 0.92f),
                 shape = CircleShape,
                 shadowElevation = 8.dp,
-                modifier = Modifier.padding(bottom = 20.dp)
+                modifier = Modifier.padding(bottom = 18.dp)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
@@ -194,7 +211,6 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
                 }
             }
 
-            // Карусель карт
             HorizontalPager(
                 state = pagerState,
                 contentPadding = PaddingValues(horizontal = 28.dp),
@@ -211,9 +227,8 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-            // Кнопки управления снизу
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -244,7 +259,6 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
             }
         }
 
-        // Окно добавления новой карты
         if (showAddDialog) {
             CardEditorDialog(
                 dialogTitle = "Новая карта",
@@ -261,7 +275,6 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
             )
         }
 
-        // Окно редактирования выбранной карты
         editingIndex?.let { idx ->
             if (idx in cards.indices) {
                 CardEditorDialog(
