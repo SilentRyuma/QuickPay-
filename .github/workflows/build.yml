@@ -30,23 +30,32 @@ jobs:
           rm -rf app/src/main/res/mipmap-*
           mkdir -p app/src/main/res/mipmap-xxxhdpi
           python3 - << 'EOF'
-          import glob, shutil
-          from PIL import Image
+          import glob, shutil, struct
+
+          def get_size(f):
+              with open(f, 'rb') as fp:
+                  data = fp.read(32)
+                  if data[:8] == b'\x89PNG\r\n\x1a\n':
+                      return struct.unpack('>II', data[16:24])
+                  fp.seek(0)
+                  if fp.read(2) == b'\xff\xd8':
+                      while True:
+                          b = fp.read(1)
+                          while b == b'\xff': b = fp.read(1)
+                          if b in (b'\xc0', b'\xc1', b'\xc2'):
+                              fp.read(3)
+                              h, w = struct.unpack('>HH', fp.read(4))
+                              return w, h
+                          length = struct.unpack('>H', fp.read(2))[0]
+                          fp.seek(length - 2, 1)
+              return 100, 100
+
           for f in glob.glob("*.jpg") + glob.glob("*.png"):
-              try:
-                  w, h = Image.open(f).size
-                  if w > h * 1.2:
-                      shutil.copy(f, "app/src/main/res/drawable/sber_card_bg.jpg")
-                  else:
-                      shutil.copy(f, "app/src/main/res/mipmap-xxxhdpi/ic_launcher.png")
-                      shutil.copy(f, "app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png")
-              except Exception:
-                  pass
+              w, h = get_size(f)
+              if w > h * 1.2:
+                  shutil.copy(f, "app/src/main/res/drawable/sber_card_bg.jpg")
+              else:
+                  shutil.copy(f, "app/src/main/res/mipmap-xxxhdpi/ic_launcher.png")
+                  shutil.copy(f, "app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png")
           EOF
           gradle assembleDebug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: QuickPay-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
