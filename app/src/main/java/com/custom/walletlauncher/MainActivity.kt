@@ -12,8 +12,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,16 +33,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -361,61 +360,11 @@ fun BankCardView(card: WalletCard, onEditClick: () -> Unit) {
 @Composable
 fun SberCardDesign(card: WalletCard) {
     Box(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFFB8F568).copy(alpha = 0.42f),
-                            Color.Transparent
-                        ),
-                        center = Offset(780f, 60f),
-                        radius = 520f
-                    )
-                )
-        )
-
-        Canvas(
-            modifier = Modifier
-                .size(116.dp)
-                .offset(x = 6.dp, y = (-16).dp)
-        ) {
-            val stroke = 14.dp.toPx()
-            drawArc(
-                color = Color(0xFF136828).copy(alpha = 0.34f),
-                startAngle = -32f,
-                sweepAngle = 304f,
-                useCenter = false,
-                style = Stroke(width = stroke, cap = StrokeCap.Round)
-            )
-            drawLine(
-                color = Color(0xFF136828).copy(alpha = 0.36f),
-                start = Offset(size.width * 0.27f, size.height * 0.50f),
-                end = Offset(size.width * 0.48f, size.height * 0.69f),
-                strokeWidth = stroke,
-                cap = StrokeCap.Round
-            )
-            drawLine(
-                color = Color(0xFF136828).copy(alpha = 0.36f),
-                start = Offset(size.width * 0.48f, size.height * 0.69f),
-                end = Offset(size.width * 0.88f, size.height * 0.25f),
-                strokeWidth = stroke,
-                cap = StrokeCap.Round
-            )
-        }
-
-        Text(
-            text = "СБЕР",
-            color = Color.White.copy(alpha = 0.22f),
-            fontSize = 86.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 1.sp,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 132.dp, top = 6.dp)
+        Image(
+            painter = painterResource(id = R.drawable.sber_card_bg),
+            contentDescription = "СберКарта",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
         )
 
         Surface(
@@ -434,17 +383,6 @@ fun SberCardDesign(card: WalletCard) {
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
             )
         }
-
-        Text(
-            text = "МИР",
-            color = Color.White,
-            fontSize = 32.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 1.sp,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 22.dp, bottom = 16.dp)
-        )
     }
 }
 
