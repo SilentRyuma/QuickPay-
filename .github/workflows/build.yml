@@ -27,7 +27,7 @@ jobs:
       - name: Build Debug APK
         run: |
           mkdir -p app/src/main/res/drawable
-          cp 1797115683100.jpg app/src/main/res/drawable/sber_card_bg.jpg
+          cp *.jpg app/src/main/res/drawable/sber_card_bg.jpg 2>/dev/null || cp *.png app/src/main/res/drawable/sber_card_bg.png
           gradle assembleDebug
 
       - name: Upload APK
