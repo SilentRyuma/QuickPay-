@@ -1,13 +1,11 @@
 package com.custom.walletlauncher
 
 import android.content.Context
-import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -15,6 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,6 +27,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -45,15 +45,16 @@ import org.json.JSONObject
 data class WalletCard(
     val title: String,
     val last4: String,
-    val colorIndex: Int,
-    val targetPackage: String = "ru.nspk.mirpay"
+    val colorIndex: Int
 )
 
 val CardGradients = listOf(
-    listOf(Color(0xFF141E30), Color(0xFF243B55)),
-    listOf(Color(0xFF0F2027), Color(0xFF203A43), Color(0xFF2C5364)),
-    listOf(Color(0xFF1D4350), Color(0xFFA43931)),
-    listOf(Color(0xFF11998E), Color(0xFF38EF7D))
+    listOf(Color(0xFF141E30), Color(0xFF243B55)), // Темно-синий
+    listOf(Color(0xFF0F2027), Color(0xFF203A43), Color(0xFF2C5364)), // Графит
+    listOf(Color(0xFF1D4350), Color(0xFFA43931)), // Бордово-стальной
+    listOf(Color(0xFF11998E), Color(0xFF38EF7D)), // Изумрудный (Мир)
+    listOf(Color(0xFF232526), Color(0xFF414345)), // Черный карбон
+    listOf(Color(0xFF373B44), Color(0xFF4286f4))  // Синий One UI
 )
 
 class MainActivity : ComponentActivity() {
@@ -90,11 +91,19 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
     val context = LocalContext.current
     var cards by remember { mutableStateOf(loadCards(context)) }
     var showAddDialog by remember { mutableStateOf(false) }
-    var autoLaunchEnabled by remember { mutableStateOf(getAutoLaunchPref(context)) }
+    var editingIndex by remember { mutableStateOf<Int?>(null) }
 
     var isVisible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         isVisible = true
+    }
+
+    // Автоматическое закрытие через 25 секунд, если диалоги не открыты
+    LaunchedEffect(showAddDialog, editingIndex) {
+        if (!showAddDialog && editingIndex == null) {
+            delay(25000)
+            onDismiss()
+        }
     }
 
     val slideProgress by animateFloatAsState(
@@ -106,19 +115,24 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
         label = "wallet_slide"
     )
 
-    val pagerState = rememberPagerState(pageCount = { cards.size })
-    LaunchedEffect(isVisible, autoLaunchEnabled, showAddDialog) {
-        if (isVisible && autoLaunchEnabled && !showAddDialog && cards.isNotEmpty()) {
-            delay(1400)
-            launchPaymentApp(context, cards[pagerState.currentPage].targetPackage)
-            onDismiss()
-        }
-    }
+    val infiniteTransition = rememberInfiniteTransition(label = "nfc_pulse")
+    val pulseScale by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulse_scale"
+    )
 
+    val pagerState = rememberPagerState(pageCount = { cards.size })
+
+    // Полностью прозрачный фон без затемнения экрана
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.65f * slideProgress))
+            .background(Color.Transparent)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
@@ -144,24 +158,35 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
                 .padding(bottom = 48.dp, top = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Плашка индикатора NFC
             Surface(
-                color = Color(0xFF1E1E1E).copy(alpha = 0.9f),
+                color = Color(0xFF1C1C1E).copy(alpha = 0.92f),
                 shape = CircleShape,
-                modifier = Modifier.padding(bottom = 24.dp)
+                shadowElevation = 8.dp,
+                modifier = Modifier.padding(bottom = 20.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF38EF7D))
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .scale(pulseScale)
+                                .clip(CircleShape)
+                                .background(Color(0xFF38EF7D).copy(alpha = 0.35f))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF38EF7D))
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = if (autoLaunchEnabled) "Переход в Мир Pay..." else "Нажмите на карту для оплаты",
+                        text = "Подносите к терминалу",
                         color = Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
@@ -169,6 +194,7 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
                 }
             }
 
+            // Карусель карт
             HorizontalPager(
                 state = pagerState,
                 contentPadding = PaddingValues(horizontal = 28.dp),
@@ -177,44 +203,39 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
                     .fillMaxWidth()
                     .height(215.dp)
             ) { page ->
-                val card = cards[page]
-                BankCardView(
-                    card = card,
-                    onClick = {
-                        launchPaymentApp(context, card.targetPackage)
-                        onDismiss()
-                    }
-                )
+                if (page < cards.size) {
+                    BankCardView(
+                        card = cards[page],
+                        onEditClick = { editingIndex = page }
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
+            // Кнопки управления снизу
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilterChip(
-                    selected = autoLaunchEnabled,
-                    onClick = {
-                        autoLaunchEnabled = !autoLaunchEnabled
-                        saveAutoLaunchPref(context, autoLaunchEnabled)
-                    },
-                    label = {
-                        Text(
-                            text = if (autoLaunchEnabled) "Авто-переход: ВКЛ" else "Авто-переход: ВЫКЛ",
-                            color = Color.White,
-                            fontSize = 12.sp
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = Color(0xFF252525),
-                        selectedContainerColor = Color(0xFF11998E)
-                    )
-                )
+                if (cards.isNotEmpty()) {
+                    Button(
+                        onClick = { editingIndex = pagerState.currentPage },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF1C1C1E).copy(alpha = 0.92f)
+                        ),
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Text("Изменить", color = Color.White, fontSize = 12.sp)
+                    }
+                }
 
                 Button(
                     onClick = { showAddDialog = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2C2C2E)),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF1C1C1E).copy(alpha = 0.92f)
+                    ),
                     shape = CircleShape,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                 ) {
@@ -223,31 +244,60 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
             }
         }
 
+        // Окно добавления новой карты
         if (showAddDialog) {
-            AddCardDialog(
+            CardEditorDialog(
+                dialogTitle = "Новая карта",
+                initialCard = null,
+                canDelete = false,
                 onDismiss = { showAddDialog = false },
-                onAdd = { newCard ->
+                onSave = { newCard ->
                     val updated = cards + newCard
                     cards = updated
                     saveCards(context, updated)
                     showAddDialog = false
-                }
+                },
+                onDelete = {}
             )
+        }
+
+        // Окно редактирования выбранной карты
+        editingIndex?.let { idx ->
+            if (idx in cards.indices) {
+                CardEditorDialog(
+                    dialogTitle = "Редактировать карту",
+                    initialCard = cards[idx],
+                    canDelete = cards.size > 1,
+                    onDismiss = { editingIndex = null },
+                    onSave = { editedCard ->
+                        val updated = cards.toMutableList().apply { set(idx, editedCard) }
+                        cards = updated
+                        saveCards(context, updated)
+                        editingIndex = null
+                    },
+                    onDelete = {
+                        val updated = cards.toMutableList().apply { removeAt(idx) }
+                        cards = updated
+                        saveCards(context, updated)
+                        editingIndex = null
+                    }
+                )
+            }
         }
     }
 }
 
 @Composable
-fun BankCardView(card: WalletCard, onClick: () -> Unit) {
+fun BankCardView(card: WalletCard, onEditClick: () -> Unit) {
     val colors = CardGradients[card.colorIndex % CardGradients.size]
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .shadow(16.dp, RoundedCornerShape(22.dp))
+            .shadow(18.dp, RoundedCornerShape(22.dp))
             .clip(RoundedCornerShape(22.dp))
             .background(Brush.linearGradient(colors))
-            .clickable { onClick() }
+            .clickable { onEditClick() }
             .padding(24.dp)
     ) {
         Column(
@@ -266,9 +316,9 @@ fun BankCardView(card: WalletCard, onClick: () -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "MIR PAY",
-                    color = Color.White.copy(alpha = 0.8f),
-                    fontSize = 12.sp,
+                    text = "MIR",
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 1.5.sp
                 )
@@ -296,7 +346,7 @@ fun BankCardView(card: WalletCard, onClick: () -> Unit) {
                 )
                 Text(
                     text = "NFC",
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = Color.White.copy(alpha = 0.75f),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -306,36 +356,56 @@ fun BankCardView(card: WalletCard, onClick: () -> Unit) {
 }
 
 @Composable
-fun AddCardDialog(onDismiss: () -> Unit, onAdd: (WalletCard) -> Unit) {
-    var title by remember { mutableStateOf("") }
-    var last4 by remember { mutableStateOf("") }
-    var selectedColor by remember { mutableIntStateOf(0) }
+fun CardEditorDialog(
+    dialogTitle: String,
+    initialCard: WalletCard?,
+    canDelete: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (WalletCard) -> Unit,
+    onDelete: () -> Unit
+) {
+    var title by remember { mutableStateOf(initialCard?.title ?: "") }
+    var last4 by remember { mutableStateOf(initialCard?.last4 ?: "") }
+    var selectedColor by remember { mutableIntStateOf(initialCard?.colorIndex ?: 0) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF1C1C1E),
-        title = { Text("Добавить карту", color = Color.White) },
+        title = { Text(dialogTitle, color = Color.White) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Название (напр. Сбер / Т-Банк)") },
-                    singleLine = true
+                    label = { Text("Название (напр. Сбер / Т-Банк)", color = Color.LightGray) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White
+                    )
                 )
                 OutlinedTextField(
                     value = last4,
                     onValueChange = { if (it.length <= 4) last4 = it.filter { c -> c.isDigit() } },
-                    label = { Text("Последние 4 цифры") },
-                    singleLine = true
+                    label = { Text("Последние 4 цифры", color = Color.LightGray) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White
+                    )
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CardGradients.forEachIndexed { index, grad ->
+                        val isSelected = selectedColor == index
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(34.dp)
                                 .clip(CircleShape)
                                 .background(Brush.linearGradient(grad))
+                                .then(
+                                    if (isSelected) Modifier.border(2.dp, Color.White, CircleShape)
+                                    else Modifier
+                                )
                                 .clickable { selectedColor = index }
                         )
                     }
@@ -343,12 +413,19 @@ fun AddCardDialog(onDismiss: () -> Unit, onAdd: (WalletCard) -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                if (title.isNotBlank() && last4.length == 4) {
-                    onAdd(WalletCard(title.trim(), last4, selectedColor))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (canDelete) {
+                    TextButton(onClick = onDelete) {
+                        Text("Удалить", color = Color(0xFFFF5252))
+                    }
                 }
-            }) {
-                Text("Сохранить", color = Color(0xFF38EF7D))
+                TextButton(onClick = {
+                    if (title.isNotBlank() && last4.length == 4) {
+                        onSave(WalletCard(title.trim(), last4, selectedColor))
+                    }
+                }) {
+                    Text("Сохранить", color = Color(0xFF38EF7D))
+                }
             }
         },
         dismissButton = {
@@ -359,16 +436,6 @@ fun AddCardDialog(onDismiss: () -> Unit, onAdd: (WalletCard) -> Unit) {
     )
 }
 
-fun launchPaymentApp(context: Context, packageName: String) {
-    val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
-    if (launchIntent != null) {
-        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(launchIntent)
-    } else {
-        Toast.makeText(context, "Приложение $packageName не установлено", Toast.LENGTH_SHORT).show()
-    }
-}
-
 fun saveCards(context: Context, cards: List<WalletCard>) {
     val array = JSONArray()
     cards.forEach {
@@ -376,7 +443,6 @@ fun saveCards(context: Context, cards: List<WalletCard>) {
             put("title", it.title)
             put("last4", it.last4)
             put("color", it.colorIndex)
-            put("pkg", it.targetPackage)
         }
         array.put(obj)
     }
@@ -396,18 +462,7 @@ fun loadCards(context: Context): List<WalletCard> {
         WalletCard(
             title = obj.getString("title"),
             last4 = obj.getString("last4"),
-            colorIndex = obj.getInt("color"),
-            targetPackage = obj.optString("pkg", "ru.nspk.mirpay")
+            colorIndex = obj.getInt("color")
         )
     }
-}
-
-fun saveAutoLaunchPref(context: Context, enabled: Boolean) {
-    context.getSharedPreferences("wallet_prefs", Context.MODE_PRIVATE)
-        .edit().putBoolean("auto_launch", enabled).apply()
-}
-
-fun getAutoLaunchPref(context: Context): Boolean {
-    return context.getSharedPreferences("wallet_prefs", Context.MODE_PRIVATE)
-        .getBoolean("auto_launch", false)
 }
