@@ -27,11 +27,12 @@ jobs:
       - name: Build Debug APK
         run: |
           mkdir -p app/src/main/res/drawable
-          cp *.jpg app/src/main/res/drawable/sber_card_bg.jpg 2>/dev/null || true
+          cp 82939*.jpg app/src/main/res/drawable/sber_card_bg.jpg 2>/dev/null || cp watermarked_img_3933683546562916955.jpg app/src/main/res/drawable/sber_card_bg.jpg 2>/dev/null || true
           rm -rf app/src/main/res/mipmap-*
           mkdir -p app/src/main/res/mipmap-xxxhdpi
-          cp *.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png 2>/dev/null || true
-          cp *.png app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png 2>/dev/null || true
+          ICON_FILE=$(ls -t *.png *.jpg 2>/dev/null | grep -v "3933683546562916955" | grep -v "82939" | head -n 1)
+          cp "$ICON_FILE" app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          cp "$ICON_FILE" app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
           gradle assembleDebug
 
       - name: Upload APK
