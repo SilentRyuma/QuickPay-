@@ -175,7 +175,6 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
         }
     }
 
-    // Физика вылета как в Samsung Wallet (с лёгким поворотом и масштабом)
     val slideProgress by animateFloatAsState(
         targetValue = if (isVisible) 1f else 0f,
         animationSpec = spring(
@@ -213,13 +212,14 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
             },
         contentAlignment = Alignment.BottomCenter
     ) {
+        // Карта поднята выше (на уровень Samsung Wallet), лишние кнопки снизу убраны
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
                     val inv = 1f - slideProgress
-                    translationY = inv * 620f
-                    translationX = -inv * 70f
+                    translationY = inv * 780f
+                    translationX = -inv * 75f
                     rotationZ = -inv * 13f
                     scaleX = 0.84f + 0.16f * slideProgress
                     scaleY = 0.84f + 0.16f * slideProgress
@@ -229,7 +229,7 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) {}
-                .padding(bottom = 115.dp, top = 24.dp),
+                .padding(bottom = 260.dp, top = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Surface(
@@ -282,37 +282,6 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (cards.isNotEmpty()) {
-                    Button(
-                        onClick = { editingIndex = pagerState.currentPage },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF1C1C1E).copy(alpha = 0.92f)
-                        ),
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
-                        Text("Изменить", color = Color.White, fontSize = 12.sp)
-                    }
-                }
-
-                Button(
-                    onClick = { showAddDialog = true },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF1C1C1E).copy(alpha = 0.92f)
-                    ),
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    Text("+ Карта", color = Color.White, fontSize = 12.sp)
-                }
-            }
         }
 
         if (showAddDialog) {
@@ -320,7 +289,9 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
                 dialogTitle = "Новая карта",
                 initialCard = null,
                 canDelete = false,
+                showAddNewButton = false,
                 onDismiss = { showAddDialog = false },
+                onOpenAddNew = {},
                 onSave = { newCard ->
                     val updated = cards + newCard
                     cards = updated
@@ -334,10 +305,15 @@ fun WalletOverlayScreen(onDismiss: () -> Unit) {
         editingIndex?.let { idx ->
             if (idx in cards.indices) {
                 CardEditorDialog(
-                    dialogTitle = "Редактировать карту",
+                    dialogTitle = "Настройка карты",
                     initialCard = cards[idx],
                     canDelete = cards.size > 1,
+                    showAddNewButton = true,
                     onDismiss = { editingIndex = null },
+                    onOpenAddNew = {
+                        editingIndex = null
+                        showAddDialog = true
+                    },
                     onSave = { editedCard ->
                         val updated = cards.toMutableList().apply { set(idx, editedCard) }
                         cards = updated
@@ -369,10 +345,8 @@ fun BankCardView(card: WalletCard, onEditClick: () -> Unit) {
             .clickable { onEditClick() }
     ) {
         if (preset.id == "sber") {
-            // Фирменный дизайн Сбера как в Мир Pay (водяной знак СБЕР + капсула номера)
             SberCardDesign(card)
         } else {
-            // Фирменный дизайн остальных банков (Т-Банк, Альфа, ВТБ, Ozon, Яндекс)
             StandardBankCardDesign(card, preset)
         }
     }
@@ -381,7 +355,6 @@ fun BankCardView(card: WalletCard, onEditClick: () -> Unit) {
 @Composable
 fun SberCardDesign(card: WalletCard) {
     Box(modifier = Modifier.fillMaxSize()) {
-        // Полупрозрачная галочка Сбера и крупная надпись СБЕР на фоне
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -422,7 +395,6 @@ fun SberCardDesign(card: WalletCard) {
             )
         }
 
-        // Тёмная капсула с последними 4 цифрами слева внизу
         Surface(
             color = Color(0xFF14331C).copy(alpha = 0.78f),
             shape = CircleShape,
@@ -440,7 +412,6 @@ fun SberCardDesign(card: WalletCard) {
             )
         }
 
-        // Крупный белый логотип МИР справа внизу
         Text(
             text = "МИР",
             color = Color.White,
@@ -535,7 +506,9 @@ fun CardEditorDialog(
     dialogTitle: String,
     initialCard: WalletCard?,
     canDelete: Boolean,
+    showAddNewButton: Boolean,
     onDismiss: () -> Unit,
+    onOpenAddNew: () -> Unit,
     onSave: (WalletCard) -> Unit,
     onDelete: () -> Unit
 ) {
@@ -546,7 +519,23 @@ fun CardEditorDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF1C1C1E),
-        title = { Text(dialogTitle, color = Color.White) },
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(dialogTitle, color = Color.White, fontSize = 18.sp)
+                if (showAddNewButton) {
+                    TextButton(
+                        onClick = onOpenAddNew,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text("+ Новая карта", color = Color(0xFF38EF7D), fontSize = 13.sp)
+                    }
+                }
+            }
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Выберите банк:", color = Color.LightGray, fontSize = 12.sp)
