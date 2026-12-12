@@ -27,12 +27,22 @@ jobs:
       - name: Build Debug APK
         run: |
           mkdir -p app/src/main/res/drawable
-          cp 82939*.jpg app/src/main/res/drawable/sber_card_bg.jpg 2>/dev/null || cp watermarked_img_3933683546562916955.jpg app/src/main/res/drawable/sber_card_bg.jpg 2>/dev/null || true
           rm -rf app/src/main/res/mipmap-*
           mkdir -p app/src/main/res/mipmap-xxxhdpi
-          ICON_FILE=$(ls -t *.png *.jpg 2>/dev/null | grep -v "3933683546562916955" | grep -v "82939" | head -n 1)
-          cp "$ICON_FILE" app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
-          cp "$ICON_FILE" app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
+          python3 - << 'EOF'
+          import glob, shutil
+          from PIL import Image
+          for f in glob.glob("*.jpg") + glob.glob("*.png"):
+              try:
+                  w, h = Image.open(f).size
+                  if w > h * 1.2:
+                      shutil.copy(f, "app/src/main/res/drawable/sber_card_bg.jpg")
+                  else:
+                      shutil.copy(f, "app/src/main/res/mipmap-xxxhdpi/ic_launcher.png")
+                      shutil.copy(f, "app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png")
+              except Exception:
+                  pass
+          EOF
           gradle assembleDebug
 
       - name: Upload APK
