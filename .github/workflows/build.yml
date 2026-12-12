@@ -27,7 +27,11 @@ jobs:
       - name: Build Debug APK
         run: |
           mkdir -p app/src/main/res/drawable
-          cp *.jpg app/src/main/res/drawable/sber_card_bg.jpg 2>/dev/null || cp *.png app/src/main/res/drawable/sber_card_bg.png
+          cp *.jpg app/src/main/res/drawable/sber_card_bg.jpg 2>/dev/null || true
+          rm -rf app/src/main/res/mipmap-*
+          mkdir -p app/src/main/res/mipmap-xxxhdpi
+          cp *.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png 2>/dev/null || true
+          cp *.png app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png 2>/dev/null || true
           gradle assembleDebug
 
       - name: Upload APK
